@@ -1,0 +1,15 @@
+CATEGORIES: list[str] = [
+    "Advertising",
+    "Insurance",
+    "Interest and bank charges",
+    "Office expenses",
+    "Professional fees (legal and accounting)",
+    "Management and administration fees",
+    "Repairs and maintenance",
+    "Property taxes",
+    "Travel",
+    "Utilities",
+    "Motor vehicle expenses",
+    "Other expenses",
+    "Capital expense (CCA)",
+]
