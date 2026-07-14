@@ -1,0 +1,12 @@
+services:
+  receipt-tracker:
+    build: .
+    image: receipt-tracker:latest
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    env_file: .env
+    volumes:
+      - /mnt/user/appdata/receipts/photos:/data/photos
+      - /mnt/user/appdata/receipts/pending:/data/pending
+      - /mnt/user/appdata/receipts/service-account.json:/secrets/service-account.json:ro

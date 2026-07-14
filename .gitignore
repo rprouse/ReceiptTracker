@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+node_modules/
+dist/
+.env
+*.local
+# never commit secrets or data
+service-account*.json
+credentials*.json
+/data/
