@@ -43,3 +43,14 @@ def test_capture_rejects_unknown_property(monkeypatch, tmp_path):
                     data={"property": "ghost"},
                     files={"photo": ("r.jpg", _upload(), "image/jpeg")})
     assert r.status_code == 400
+
+
+def test_capture_rejects_non_image_blob(monkeypatch, tmp_path):
+    """Regression test: non-image blobs should be rejected with 400, not swallowed as 500."""
+    client, _ = _client(monkeypatch, tmp_path)
+    bad_blob = io.BytesIO(b"this is not an image")
+    r = client.post("/api/capture",
+                    data={"property": "house-a"},
+                    files={"photo": ("bad.jpg", bad_blob, "image/jpeg")})
+    assert r.status_code == 400
+    assert "Unreadable image" in r.json()["detail"]

@@ -1,4 +1,7 @@
+import logging
+
 from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile
+from PIL import UnidentifiedImageError
 from starlette.concurrency import run_in_threadpool
 
 from app.config import Settings
@@ -6,6 +9,8 @@ from app.deps import get_settings
 from app.images import process_image
 from app.models import CaptureResponse, ReceiptFields
 from app.storage import save_pending
+
+log = logging.getLogger("receipts.capture")
 
 router = APIRouter()
 
@@ -21,7 +26,8 @@ async def capture(
     raw = await photo.read()
     try:
         processed = await run_in_threadpool(process_image, raw)
-    except Exception:
+    except (UnidentifiedImageError, OSError):
+        log.warning("Image decode failed for property=%s", property, exc_info=True)
         raise HTTPException(status_code=400, detail="Unreadable image")
     id = await run_in_threadpool(save_pending, settings.pending_root, processed)
     # Stage 3 will populate fields via the VLM; empty for now.
