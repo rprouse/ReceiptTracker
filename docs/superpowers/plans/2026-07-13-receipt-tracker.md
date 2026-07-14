@@ -85,6 +85,10 @@ Ships a runnable, installable PWA that captures a photo, previews/retakes it cli
 - [ ] **Step 1: Write `backend/pyproject.toml`**
 
 ```toml
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "receipt-tracker"
 version = "0.1.0"
@@ -877,8 +881,8 @@ function renderPickProperty(): void {
 
 function renderCapture(property: string): void {
   clear(root);
-  const input = el("input", { type: "file", accept: "image/*", capture: "environment" });
-  input.setAttribute("capture", "environment");
+  const input = el("input", { type: "file", accept: "image/*" });
+  input.setAttribute("capture", "environment");  // `capture` is a content attribute, not a typed IDL property
   const preview = el("img", { className: "preview" });
   const useBtn = el("button", { textContent: "Use photo", disabled: true });
   let file: File | null = null;
