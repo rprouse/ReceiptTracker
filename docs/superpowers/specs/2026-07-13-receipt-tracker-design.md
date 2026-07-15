@@ -235,27 +235,68 @@ TypeScript.
 
 ## AI extraction (Stage 3)
 
-A single configurable **OpenAI-compatible** provider, used for both the local
-Lemonade server and any cloud endpoint — same code path, selected by env vars.
+A single configurable **OpenAI-compatible** provider. This pass targets a **local
+Lemonade server** only; a cloud endpoint uses the same code path and can be
+switched to later via env vars (YAGNI — not exercised now).
 
 ```
-VLM_ENABLED   = true|false          # false -> form always comes up empty
-VLM_ENDPOINT  = http://lan:8000/v1  # Lemonade on LAN, or a cloud base URL
-VLM_MODEL     = <model name>        # required for either backend
-VLM_API_KEY   = <optional>          # blank for open Lemonade; set for cloud/secured Lemonade
-VLM_TIMEOUT   = 5                    # seconds; exceeding it -> empty form, never blocks
+VLM_ENABLED   = true|false                    # false -> form always comes up empty
+VLM_ENDPOINT  = http://localhost:11434/v1     # Lemonade's OpenAI-compatible /v1 path (see note)
+VLM_MODEL     = Qwen3-VL-4B-Instruct-GGUF     # a Qwen3-VL *vision* GGUF
+VLM_API_KEY   = <optional>                    # blank for open Lemonade; set if secured
+VLM_TIMEOUT   = 30                            # seconds; exceeding it -> empty form
 ```
 
-The extractor sits behind a thin interface, `extract(image) -> ReceiptFields | None`,
+**Endpoint — use Lemonade's OpenAI-compatible `/v1` routes, not its Ollama-native
+routes.** Lemonade serves both API surfaces on whatever port it binds to; the dev
+box runs it on `11434`. Vision requests on the *Ollama-native* routes (`/api/chat`)
+are known to fail (incomplete-response / `TransferEncodingError`), so we use the
+OpenAI-compatible path: `POST /v1/chat/completions` with a `messages[].content`
+array mixing a text prompt and an `image_url` base64 data URL — no server-specific
+features required. `VLM_ENDPOINT` is therefore the `/v1` base. If `/v1` returns
+404 or fails on `11434`, point it at Lemonade's dedicated OpenAI port instead
+(`13305` on current builds, `8000` on older ones).
+
+**Model — a Qwen3-VL *vision* model, not an OCR model.** Extraction is one call
+that returns semantic JSON (total, a category from the fixed list, a description),
+so it needs instruction-following vision, not raw text transcription. Ladder,
+each rung a one-line `VLM_MODEL` change: **`Qwen3-VL-4B-Instruct-GGUF`** (default —
+smallest/fastest, lowest latency for the blocking flow) → **`Qwen3-VL-8B-Instruct-GGUF`**
+(if the 4B misreads totals/dates or picks bad categories) → **`Qwen3-VL-30B-A3B-Thinking`**
+(last resort only; the Thinking reasoning trace adds latency and can pollute the
+first-`{`-to-last-`}` JSON extraction, so it would need prompt/`<think>`-stripping
+handling). Qwen-VL models in Lemonade may need `--llamacpp-args "--image-min-tokens 1024"`
+for reliable text reading. **Context size:** the model's default (4096) is too
+small — a ~2000px receipt is ~2,000–5,000 visual tokens on its own, so 4096
+truncates the image. Set the Lemonade context to **16K** (16384) for the 4B/8B
+models; **32K** only if moving to the 30B model or raising `--image-min-tokens`.
+Larger is wasted KV-cache memory for this single-image, single-turn task. The
+already-processed ~2000px pending JPEG is sent as-is
+(resolution helps read small print; latency is bounded by the timeout, not by
+further shrinking).
+
+The extractor sits behind a thin interface, `extract(image) -> ReceiptFields`,
 with the OpenAI-compatible implementation as the only one built now. A native
 provider (e.g. Anthropic Messages API) could be added later without touching
 callers — not built now (YAGNI).
 
 The VLM is prompted to return **strict JSON**: the receipt date, the total
 amount, a `category` chosen from the fixed list, and a one-line `description`.
-The response is parsed defensively; anything malformed, missing, or slow yields
-empty fields. Extraction is a convenience that pre-fills the form for the user to
-review and correct — it is **never** a dependency and never blocks submission.
+The response is parsed **defensively** (extract the first `{…}`, tolerate code
+fences, coerce/validate each field, unknown category → `None`); anything
+malformed, missing, or slow yields empty fields. This prompt-and-parse approach
+depends on **no** server-side JSON-schema feature, so it works on any Lemonade
+model. Extraction is a convenience that pre-fills the form for the user to review
+and correct — it is **never** a dependency and never blocks submission.
+
+**Capture blocks on extraction (for now).** `/api/capture` saves the photo, then
+awaits the VLM before responding, so the form opens pre-filled; the frontend shows
+a "Reading receipt…" state during the wait. This is simple and, because the photo
+is already saved, risk-free. If the local-inference wait proves painful, the
+deferred upgrade is to return from capture immediately with empty fields and
+deliver them over a second channel — **polling** (`GET /api/capture/{id}/fields`)
+is preferred over a WebSocket for a single user — with the frontend merging
+late-arriving fields without clobbering anything already typed. See Open items.
 
 ## Frontend
 
@@ -281,7 +322,8 @@ review and correct — it is **never** a dependency and never blocks submission.
 - `GOOGLE_APPLICATION_CREDENTIALS` — path to the mounted service-account JSON key
   (never baked into the image or committed).
 - `VLM_ENABLED`, `VLM_ENDPOINT`, `VLM_MODEL`, `VLM_API_KEY`, `VLM_TIMEOUT` — as
-  above.
+  above (`VLM_ENDPOINT` = Lemonade's OpenAI-compatible `/v1` base, e.g.
+  `http://localhost:11434/v1`; `VLM_TIMEOUT` defaults to `30`).
 
 Deliverables include a `docker-compose.yml` (adaptable to an Unraid template)
 with all mounts and env vars, and a README covering: Google Cloud service-account
@@ -309,9 +351,11 @@ begins.
 - `GET /api/config` for property + category lists.
 
 ### Stage 3 — AI extraction
-- `POST /api/capture` calls the configured OpenAI-compatible VLM, parses strict
-  JSON, and returns pre-fill `fields`.
-- Timeout/error → empty fields; extraction never blocks or is required.
+- `POST /api/capture` calls the local Lemonade VLM over its OpenAI-compatible
+  `/v1` endpoint, parses strict JSON defensively, and returns pre-fill `fields`.
+  Capture blocks on the VLM (form opens pre-filled; "Reading receipt…" state).
+- Timeout (default 30s) / error → empty fields; extraction never blocks
+  submission or is required.
 
 ## Testing
 
@@ -330,3 +374,8 @@ Tests where they pay for themselves — not coverage-chasing:
 - Optional in-app "pending receipts" recovery screen — only if manual/automated
   recovery proves inconvenient.
 - Native (non-OpenAI-compatible) VLM provider adapter — only if wanted.
+- Cloud VLM endpoint (same OpenAI-compatible code path, different env) — switch to
+  it only if the local model's quality or latency proves inadequate.
+- Non-blocking capture: return immediately with empty fields and deliver VLM
+  results via **polling** (`GET /api/capture/{id}/fields`), the frontend merging
+  them without clobbering typed input — only if the blocking wait proves painful.

@@ -21,5 +21,6 @@ def test_defaults(monkeypatch):
     s = Settings()
     assert s.tz == "America/Edmonton"
     assert s.vlm_enabled is False
+    assert s.vlm_timeout == 30.0
     assert s.property_by_key("nope") is None
     assert isinstance(s.photo_root, Path)

@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     vlm_endpoint: str | None = None
     vlm_model: str | None = None
     vlm_api_key: str | None = None
-    vlm_timeout: float = 5.0
+    vlm_timeout: float = 30.0   # was 5.0; local VLM inference on an image is slow
 
     def property_by_key(self, key: str) -> Property | None:
         return next((p for p in self.properties if p.key == key), None)

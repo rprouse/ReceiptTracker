@@ -51,7 +51,7 @@ function renderCapture(property: string): void {
 
 async function upload(property: string, file: File): Promise<void> {
   clear(root);
-  root.append(el("p", { textContent: "Uploading…" }));
+  root.append(el("p", { textContent: "Reading receipt…" }));
   try {
     const res = await postCapture(file, property);
     renderForm(property, res.id, res.fields);
