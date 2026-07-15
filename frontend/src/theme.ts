@@ -33,12 +33,15 @@ function iconFor(theme: Theme): string {
 export function setupTheme(button: HTMLButtonElement): void {
   const systemPrefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
   let theme = resolveTheme(localStorage.getItem(STORAGE_KEY), systemPrefersDark);
-  applyTheme(theme);
-  button.textContent = iconFor(theme);
+  const render = (): void => {
+    applyTheme(theme);
+    button.textContent = iconFor(theme);
+    button.setAttribute("aria-pressed", String(theme === "dark"));
+  };
+  render();
   button.onclick = () => {
     theme = nextTheme(theme);
     localStorage.setItem(STORAGE_KEY, theme);
-    applyTheme(theme);
-    button.textContent = iconFor(theme);
+    render();
   };
 }

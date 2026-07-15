@@ -4,6 +4,16 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#1f2937" />
+    <script>
+      // Pre-paint theme to avoid a flash; mirrors resolveTheme (can't import pre-paint).
+      (function () {
+        var stored = localStorage.getItem("theme");
+        var theme = (stored === "light" || stored === "dark")
+          ? stored
+          : (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.setAttribute("data-theme", theme);
+      })();
+    </script>
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>Receipt Tracker</title>
   </head>
@@ -14,7 +24,7 @@
         <ul>
           <li>
             <button id="theme-toggle" class="theme-toggle"
-              type="button" aria-label="Toggle light and dark theme">🌙</button>
+              type="button" aria-label="Dark mode" aria-pressed="false">🌙</button>
           </li>
         </ul>
       </nav>
