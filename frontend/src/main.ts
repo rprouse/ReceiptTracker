@@ -1,3 +1,4 @@
+import "@picocss/pico/css/pico.classless.min.css";
 import "./style.css";
 import { getConfig, postCapture, postSubmit } from "./api";
 import { clear, el } from "./ui";
