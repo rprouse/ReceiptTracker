@@ -145,6 +145,13 @@ timeout or error the form simply comes up empty.
    (vision requests fail on the latter). Point `VLM_ENDPOINT` at `.../v1`
    (`http://localhost:11434/v1` on the dev box; if `/v1` 404s there, use Lemonade's
    dedicated OpenAI port, `13305` on current builds or `8000` on older ones).
+   **Running the app in Docker?** The container can't reach the host's `localhost`.
+   Use `http://host.docker.internal:11434/v1` (Docker Desktop provides this
+   natively; on a Linux/Unraid host add `extra_hosts: ["host.docker.internal:host-gateway"]`
+   to the compose service), or the host's LAN IP if Lemonade runs on another machine.
+   Either way, Lemonade must bind `0.0.0.0` (not just `127.0.0.1`) to accept the
+   connection. Recreate the container after changing `.env` (`docker compose up -d`) —
+   `env_file` is read only at container start.
 3. **Raise the context size to 16K.** The model default (4096) truncates the image —
    a ~2000px receipt is ~2–5K visual tokens on its own. Use 32K only for the 30B model.
 4. Qwen-VL may need `--llamacpp-args "--image-min-tokens 1024"` for reliable reading.
