@@ -1,13 +1,17 @@
+import "@picocss/pico/css/pico.classless.min.css";
 import "./style.css";
 import { getConfig, postCapture, postSubmit } from "./api";
 import { clear, el } from "./ui";
 import type { AppConfig, ReceiptFields } from "./types";
 import { validateForm, todayInEdmonton } from "./form";
+import { setupTheme } from "./theme";
 
 const root = document.getElementById("app")!;
 let config: AppConfig;
 
 async function boot(): Promise<void> {
+  const toggle = document.getElementById("theme-toggle");
+  if (toggle instanceof HTMLButtonElement) setupTheme(toggle);
   config = await getConfig();
   renderPickProperty();
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
@@ -18,7 +22,7 @@ function renderPickProperty(): void {
   root.append(el("h1", { textContent: "Which property?" }));
   for (const p of config.properties) {
     root.append(el("button", {
-      className: "prop-btn", textContent: p.name,
+      textContent: p.name,
       onclick: () => renderCapture(p.key),
     }));
   }
