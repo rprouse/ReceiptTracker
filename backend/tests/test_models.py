@@ -4,7 +4,7 @@ from app.models import SubmitRequest
 
 
 def _base(**over):
-    data = {"id": "x", "property": "burma-rd", "date": "2025-12-14",
+    data = {"id": "0123456789abcdef", "property": "burma-rd", "date": "2025-12-14",
             "amount": 42.505, "category": "Utilities", "description": "  Gas  "}
     data.update(over)
     return data
@@ -30,3 +30,7 @@ def test_rejects_non_positive_amount():
 def test_rejects_unknown_category():
     with pytest.raises(ValidationError):
         SubmitRequest(**_base(category="Snacks"))
+
+def test_rejects_malformed_id():
+    with pytest.raises(ValidationError):
+        SubmitRequest(**_base(id="../../etc/passwd"))

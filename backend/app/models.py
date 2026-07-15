@@ -1,4 +1,5 @@
 import datetime
+import re
 from decimal import Decimal
 from pydantic import BaseModel, field_validator
 from app.categories import CATEGORIES
@@ -30,6 +31,13 @@ class SubmitRequest(BaseModel):
     amount: float
     category: str
     description: str
+
+    @field_validator("id")
+    @classmethod
+    def _valid_id(cls, v: str) -> str:
+        if not re.fullmatch(r"[0-9a-f]{16}", v):
+            raise ValueError("invalid id")
+        return v
 
     @field_validator("amount")
     @classmethod

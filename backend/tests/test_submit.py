@@ -67,11 +67,11 @@ def test_submit_failure_keeps_outbox(monkeypatch, tmp_path):
 
 def test_submit_unknown_id_is_404(monkeypatch, tmp_path):
     client, _ = _setup(monkeypatch, tmp_path, FakeAppender())
-    r = client.post("/api/submit", json=_payload("deadbeef"))
+    r = client.post("/api/submit", json=_payload("0123456789abcdef"))
     assert r.status_code == 404
 
 
 def test_submit_unknown_property_is_400(monkeypatch, tmp_path):
     client, _ = _setup(monkeypatch, tmp_path, FakeAppender())
-    r = client.post("/api/submit", json={**_payload("x"), "property": "ghost"})
+    r = client.post("/api/submit", json={**_payload("0123456789abcdef"), "property": "ghost"})
     assert r.status_code == 400

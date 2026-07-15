@@ -40,7 +40,7 @@ async def submit(
     row = [req.date.isoformat(), req.amount, req.category, req.description, filename, entered_at]
 
     # 1) Persist metadata to the outbox — the receipt is now fully captured on disk.
-    write_sidecar(settings.pending_root, req.id, {
+    await run_in_threadpool(write_sidecar, settings.pending_root, req.id, {
         "property": req.property, "date": req.date.isoformat(), "amount": req.amount,
         "category": req.category, "description": req.description,
         "filename": filename, "entered_at": entered_at,
@@ -60,7 +60,7 @@ async def submit(
     #    safe, so a move failure here is logged, not fatal (photo stays in pending).
     try:
         await run_in_threadpool(finalize, settings.pending_root, settings.photo_root, req.id, rel)
-        delete_sidecar(settings.pending_root, req.id)
+        await run_in_threadpool(delete_sidecar, settings.pending_root, req.id)
     except Exception:
         log.exception("Row written but finalize failed for id=%s; photo remains in pending", req.id)
 
