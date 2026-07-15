@@ -2066,7 +2066,17 @@ git commit -m "docs: Google Cloud, sheet sharing, Nginx, env reference, outbox r
 
 # STAGE 3 — AI extraction
 
-Adds optional VLM pre-fill to `/api/capture` via one configurable OpenAI-compatible provider. Extraction never blocks or is required.
+Adds optional VLM pre-fill to `/api/capture` via one configurable OpenAI-compatible provider. Extraction never blocks submission or is required.
+
+**Finalized Stage 3 configuration (from the revised spec):**
+- **Target:** local Lemonade server only this pass (cloud is the same code path, deferred).
+- **Endpoint:** Lemonade's **OpenAI-compatible `/v1`** routes — `VLM_ENDPOINT=http://localhost:11434/v1`. Do **not** use the Ollama-native `/api/chat` routes (vision requests fail there). The extractor posts `POST {VLM_ENDPOINT}/chat/completions` with a `messages[].content` array mixing text + an `image_url` base64 data URL.
+- **Model:** `Qwen3-VL-4B-Instruct-GGUF` (vision, not OCR). Escalation ladder, each a one-line `VLM_MODEL` change: `4B` → `Qwen3-VL-8B-Instruct-GGUF` → `Qwen3-VL-30B-A3B-Thinking` (last resort).
+- **Lemonade context size:** set to **16K** (the model default 4096 truncates a ~2000px receipt, which is ~2–5K visual tokens); 32K only for the 30B model. Qwen-VL may need `--llamacpp-args "--image-min-tokens 1024"` for reliable reading.
+- **Timeout:** `VLM_TIMEOUT` default **30s** (env-overridable). Capture **blocks** on the VLM (form opens pre-filled; frontend shows "Reading receipt…").
+- **JSON:** prompt-and-parse defensively; no server-side JSON-schema dependency.
+
+These changed only configuration and docs — the Task 14 parser and Task 15 request shape are unchanged. `ReceiptFields` already exists in `models.py` (with `datetime.date | None`, per the Py 3.14 shadowing gotcha), so Task 14 builds on it directly.
 
 ## Task 14: VLM strict-JSON parsing (pure)
 
@@ -2334,13 +2344,31 @@ git commit -m "feat: OpenAI-compatible VLM extractor with safe fallback"
 **Files:**
 - Modify: `backend/app/deps.py` (extractor factory)
 - Modify: `backend/app/api/capture.py` (call the extractor)
+- Modify: `backend/app/config.py` (VLM timeout default `5.0` → `30.0`)
 - Modify: `backend/tests/test_capture.py` (extraction-on test via dependency override)
+- Modify: `backend/tests/test_config.py` (assert new timeout default)
+- Modify: `frontend/src/main.ts` ("Reading receipt…" copy)
+- Modify: `README.md` (Lemonade setup section + env-table defaults)
+- Reference: `.env.example` (finalized VLM values already committed)
 
 **Interfaces:**
 - Consumes: `OpenAICompatExtractor`/`NullExtractor` (Task 15)
 - Produces: `def get_extractor() -> NullExtractor | OpenAICompatExtractor` in `deps.py`; capture route awaits `extractor.extract(processed)`
 
-- [ ] **Step 1: Add the extractor factory to `backend/app/deps.py`**
+- [ ] **Step 1: Bump the VLM timeout default and assert it**
+
+Local inference on an image is slow, so the blocking capture flow needs a realistic default. In `backend/app/config.py`, change the default:
+```python
+    vlm_timeout: float = 30.0   # was 5.0; local VLM inference on an image is slow
+```
+Add an assertion to the existing `test_defaults` in `backend/tests/test_config.py`:
+```python
+    assert s.vlm_timeout == 30.0
+```
+Run: `cd backend && python -m pytest tests/test_config.py -q`
+Expected: PASS.
+
+- [ ] **Step 2: Add the extractor factory to `backend/app/deps.py`**
 
 ```python
 from app.categories import CATEGORIES
@@ -2358,7 +2386,7 @@ def get_extractor():
         categories=CATEGORIES)
 ```
 
-- [ ] **Step 2: Add a failing test to `backend/tests/test_capture.py`**
+- [ ] **Step 3: Add a failing test to `backend/tests/test_capture.py`**
 
 ```python
 def test_capture_prefills_from_extractor(monkeypatch, tmp_path):
@@ -2378,12 +2406,12 @@ def test_capture_prefills_from_extractor(monkeypatch, tmp_path):
     assert body["fields"]["category"] == "Travel"
 ```
 
-- [ ] **Step 3: Run test to verify it fails**
+- [ ] **Step 4: Run test to verify it fails**
 
 Run: `cd backend && python -m pytest tests/test_capture.py::test_capture_prefills_from_extractor -q`
 Expected: FAIL — capture still returns empty fields.
 
-- [ ] **Step 4: Update `backend/app/api/capture.py`**
+- [ ] **Step 5: Update `backend/app/api/capture.py`**
 
 Inject and call the extractor:
 ```python
@@ -2408,29 +2436,74 @@ async def capture(
     return CaptureResponse(id=id, fields=fields)
 ```
 
-- [ ] **Step 5: Run tests to verify they pass**
+The photo is saved **before** `extractor.extract` runs, so a VLM failure never risks the photo. Capture awaits the VLM (blocking flow); on any error/timeout `extract` returns empty `ReceiptFields` (Task 15), so the response is always well-formed.
+
+- [ ] **Step 6: Run tests to verify they pass**
 
 Run: `cd backend && python -m pytest -q`
 Expected: PASS (all backend tests; the earlier "empty fields" test still passes because the default extractor is `NullExtractor`).
 
-- [ ] **Step 6: Frontend — show a brief "Reading receipt…" state during capture**
+- [ ] **Step 7: Frontend — show a brief "Reading receipt…" state during capture**
 
 In `frontend/src/main.ts` `upload()`, the "Uploading…" text already covers the wait; update its copy to `"Reading receipt…"` so the VLM latency reads as intentional. No logic change — the form already pre-fills from `res.fields`, which are now populated when the VLM is enabled.
 
-- [ ] **Step 7: Verify build + manual test with Lemonade**
+- [ ] **Step 8: Update the README (Lemonade setup + env-table defaults)**
 
-Run: `cd frontend && npm run build` (strict tsc passes).
-Manual: set `VLM_ENABLED=true`, `VLM_ENDPOINT`, `VLM_MODEL` to your Lemonade server, capture a real receipt, and confirm the form pre-fills. Then stop Lemonade and confirm capture still succeeds with an empty form within `VLM_TIMEOUT` seconds.
+`.env.example` already holds the finalized values (`VLM_ENABLED=true`, `VLM_ENDPOINT=http://localhost:11434/v1`, `VLM_MODEL=Qwen3-VL-4B-Instruct-GGUF`, `VLM_TIMEOUT=30`). Update the README's VLM env-table rows to match:
+```markdown
+| `VLM_ENABLED` | no (default `false`) | Turn AI extraction on/off (Stage 3). |
+| `VLM_ENDPOINT` | if enabled | Lemonade OpenAI-compatible `/v1` base, e.g. `http://localhost:11434/v1` (not the Ollama `/api` routes). |
+| `VLM_MODEL` | if enabled | Vision GGUF, e.g. `Qwen3-VL-4B-Instruct-GGUF`. |
+| `VLM_API_KEY` | no | Blank for open Lemonade; set for cloud/secured endpoints. |
+| `VLM_TIMEOUT` | no (default `30`) | Seconds before extraction gives up (empty form). |
+```
+Then add a setup section:
+````markdown
+## AI extraction (Lemonade) — Stage 3
 
-- [ ] **Step 8: Commit**
+Optional. Pre-fills the receipt form from a local [Lemonade](https://lemonade-server.ai)
+vision model over its OpenAI-compatible API. Extraction never blocks submission: on
+timeout or error the form simply comes up empty.
+
+1. Run Lemonade and load a **vision** model, e.g. `Qwen3-VL-4B-Instruct-GGUF`.
+2. Use the **OpenAI-compatible `/v1` routes**, not the Ollama-native `/api` routes
+   (vision requests fail on the latter). Point `VLM_ENDPOINT` at `.../v1`
+   (`http://localhost:11434/v1` on the dev box; if `/v1` 404s there, use Lemonade's
+   dedicated OpenAI port, `13305` on current builds or `8000` on older ones).
+3. **Raise the context size to 16K.** The model default (4096) truncates the image —
+   a ~2000px receipt is ~2–5K visual tokens on its own. Use 32K only for the 30B model.
+4. Qwen-VL may need `--llamacpp-args "--image-min-tokens 1024"` for reliable reading.
+5. If extraction quality is poor, climb the model ladder (each a one-line `VLM_MODEL`
+   change): `Qwen3-VL-4B-Instruct-GGUF` → `Qwen3-VL-8B-Instruct-GGUF` →
+   `Qwen3-VL-30B-A3B-Thinking` (last resort — its reasoning trace adds latency and can
+   pollute JSON extraction).
+````
+
+- [ ] **Step 9: Verify build + manual test with Lemonade**
+
+Run: `cd frontend && npm run build`
+Expected: strict `tsc` passes, `dist/` produced.
+
+Manual (VLM on): with `.env` set to the finalized values and Lemonade serving
+`Qwen3-VL-4B-Instruct-GGUF` at 16K context, capture a real receipt and confirm the
+form pre-fills (date / amount / category / description). If fields are wrong or empty,
+raise the context size or climb the model ladder.
+
+Manual (VLM degrades): stop Lemonade (or point `VLM_ENDPOINT` at a dead port) and
+confirm capture still succeeds with an **empty** form within `VLM_TIMEOUT` (~30s) and
+never errors — the photo still lands in `PENDING_ROOT`.
+
+- [ ] **Step 10: Commit**
 
 ```bash
-git add backend/app/deps.py backend/app/api/capture.py backend/tests/test_capture.py frontend/src/main.ts
-git commit -m "feat: config-gated VLM pre-fill on capture"
+git add backend/app/config.py backend/app/deps.py backend/app/api/capture.py \
+  backend/tests/test_config.py backend/tests/test_capture.py \
+  frontend/src/main.ts README.md
+git commit -m "feat: config-gated local-Lemonade VLM pre-fill on capture"
 ```
 
 > ### 🚦 STAGE 3 GATE
-> Deliverable: capture optionally pre-fills the form from the configured VLM (Lemonade or cloud), and always degrades to an empty form on timeout/error. **Project complete.**
+> Deliverable: capture optionally pre-fills the form from the local Lemonade VLM over its OpenAI-compatible `/v1` API, and always degrades to an empty form (photo still saved) on timeout/error. **Project complete.**
 
 ---
 
