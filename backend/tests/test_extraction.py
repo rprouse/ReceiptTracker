@@ -1,6 +1,5 @@
 import json
 import httpx
-import pytest
 from datetime import date
 from app.extraction import parse_vlm_json, OpenAICompatExtractor, NullExtractor
 from app.categories import CATEGORIES
@@ -18,7 +17,7 @@ async def test_extractor_returns_parsed_fields():
     client = httpx.AsyncClient(transport=_transport(handler), base_url="http://vlm")
     ex = OpenAICompatExtractor("http://vlm/v1", "m", None, 5.0, CATEGORIES, client=client)
     f = await ex.extract(b"\xff\xd8jpeg")
-    assert f.amount == 12.34 and f.category == "Travel"
+    assert f.amount == 12.34 and f.category == "Travel" and f.description == "Taxi"
 
 
 async def test_extractor_timeout_returns_empty():
@@ -41,6 +40,11 @@ async def test_extractor_http_error_returns_empty():
 
 async def test_null_extractor():
     f = await NullExtractor().extract(b"x")
+    assert f.amount is None
+
+
+def test_boolean_amount_is_rejected():
+    f = parse_vlm_json('{"amount": true}', CATEGORIES)
     assert f.amount is None
 
 

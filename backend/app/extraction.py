@@ -48,7 +48,7 @@ def parse_vlm_json(content: str, categories: list[str]) -> ReceiptFields:
 
     amount: float | None = None
     raw_amount = obj.get("amount")
-    if isinstance(raw_amount, (int, float)):
+    if isinstance(raw_amount, (int, float)) and not isinstance(raw_amount, bool):
         amount = float(raw_amount)
 
     category = obj.get("category")
@@ -82,21 +82,21 @@ class OpenAICompatExtractor:
         self._client = client  # injectable for tests
 
     async def extract(self, image_bytes: bytes) -> ReceiptFields:
-        b64 = base64.b64encode(image_bytes).decode("ascii")
-        body = {
-            "model": self._model,
-            "temperature": 0,
-            "messages": [{
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": build_prompt(self._categories)},
-                    {"type": "image_url",
-                     "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
-                ],
-            }],
-        }
-        headers = {"Authorization": f"Bearer {self._api_key}"} if self._api_key else {}
         try:
+            b64 = base64.b64encode(image_bytes).decode("ascii")
+            body = {
+                "model": self._model,
+                "temperature": 0,
+                "messages": [{
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": build_prompt(self._categories)},
+                        {"type": "image_url",
+                         "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
+                    ],
+                }],
+            }
+            headers = {"Authorization": f"Bearer {self._api_key}"} if self._api_key else {}
             if self._client is not None:
                 resp = await self._client.post(
                     f"{self._endpoint}/chat/completions", json=body,

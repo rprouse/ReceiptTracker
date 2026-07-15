@@ -21,8 +21,9 @@ def get_appender() -> SheetsAppender:
     return SheetsAppender(build_client(settings.google_application_credentials))
 
 
+# NOTE: cached — a future test that enables the VLM for a real (non-overridden) call must call get_extractor.cache_clear().
 @lru_cache
-def get_extractor():
+def get_extractor() -> NullExtractor | OpenAICompatExtractor:
     settings = get_settings()
     if not settings.vlm_enabled or not settings.vlm_endpoint or not settings.vlm_model:
         return NullExtractor()
