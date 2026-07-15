@@ -1,6 +1,47 @@
+import json
+import httpx
+import pytest
 from datetime import date
-from app.extraction import parse_vlm_json
+from app.extraction import parse_vlm_json, OpenAICompatExtractor, NullExtractor
 from app.categories import CATEGORIES
+
+
+def _transport(handler):
+    return httpx.MockTransport(handler)
+
+
+async def test_extractor_returns_parsed_fields():
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = {"choices": [{"message": {"content":
+            json.dumps({"amount": 12.34, "category": "Travel", "description": "Taxi"})}}]}
+        return httpx.Response(200, json=payload)
+    client = httpx.AsyncClient(transport=_transport(handler), base_url="http://vlm")
+    ex = OpenAICompatExtractor("http://vlm/v1", "m", None, 5.0, CATEGORIES, client=client)
+    f = await ex.extract(b"\xff\xd8jpeg")
+    assert f.amount == 12.34 and f.category == "Travel"
+
+
+async def test_extractor_timeout_returns_empty():
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.TimeoutException("slow")
+    client = httpx.AsyncClient(transport=_transport(handler), base_url="http://vlm")
+    ex = OpenAICompatExtractor("http://vlm/v1", "m", None, 0.01, CATEGORIES, client=client)
+    f = await ex.extract(b"x")
+    assert f.model_dump() == {"date": None, "amount": None, "category": None, "description": None}
+
+
+async def test_extractor_http_error_returns_empty():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(500, text="boom")
+    client = httpx.AsyncClient(transport=_transport(handler), base_url="http://vlm")
+    ex = OpenAICompatExtractor("http://vlm/v1", "m", None, 5.0, CATEGORIES, client=client)
+    f = await ex.extract(b"x")
+    assert f.amount is None
+
+
+async def test_null_extractor():
+    f = await NullExtractor().extract(b"x")
+    assert f.amount is None
 
 
 def test_parses_clean_json():

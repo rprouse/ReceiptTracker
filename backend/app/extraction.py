@@ -1,8 +1,14 @@
+import base64
 import json
+import logging
 import re
 from datetime import date
 
+import httpx
+
 from app.models import ReceiptFields
+
+log = logging.getLogger("receipts.vlm")
 
 
 def build_prompt(categories: list[str]) -> str:
@@ -57,3 +63,51 @@ def parse_vlm_json(content: str, categories: list[str]) -> ReceiptFields:
 
     return ReceiptFields(date=parsed_date, amount=amount,
                          category=category, description=description)
+
+
+class NullExtractor:
+    async def extract(self, image_bytes: bytes) -> ReceiptFields:
+        return ReceiptFields()
+
+
+class OpenAICompatExtractor:
+    def __init__(self, endpoint: str, model: str, api_key: str | None,
+                 timeout: float, categories: list[str],
+                 client: httpx.AsyncClient | None = None):
+        self._endpoint = endpoint.rstrip("/")
+        self._model = model
+        self._api_key = api_key
+        self._timeout = timeout
+        self._categories = categories
+        self._client = client  # injectable for tests
+
+    async def extract(self, image_bytes: bytes) -> ReceiptFields:
+        b64 = base64.b64encode(image_bytes).decode("ascii")
+        body = {
+            "model": self._model,
+            "temperature": 0,
+            "messages": [{
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": build_prompt(self._categories)},
+                    {"type": "image_url",
+                     "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
+                ],
+            }],
+        }
+        headers = {"Authorization": f"Bearer {self._api_key}"} if self._api_key else {}
+        try:
+            if self._client is not None:
+                resp = await self._client.post(
+                    f"{self._endpoint}/chat/completions", json=body,
+                    headers=headers, timeout=self._timeout)
+            else:
+                async with httpx.AsyncClient(timeout=self._timeout) as client:
+                    resp = await client.post(
+                        f"{self._endpoint}/chat/completions", json=body, headers=headers)
+            resp.raise_for_status()
+            content = resp.json()["choices"][0]["message"]["content"]
+            return parse_vlm_json(content, self._categories)
+        except Exception:
+            log.warning("VLM extraction failed; returning empty fields", exc_info=True)
+            return ReceiptFields()
