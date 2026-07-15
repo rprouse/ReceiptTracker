@@ -564,6 +564,7 @@ Expected: FAIL — `ImportError: cannot import name 'SubmitRequest'`.
 
 The file already starts with `import datetime` and `from pydantic import BaseModel`. Add the validator import and the models:
 ```python
+from decimal import Decimal
 from pydantic import field_validator
 from app.categories import CATEGORIES
 
@@ -581,7 +582,10 @@ class SubmitRequest(BaseModel):
     def _positive_two_dp(cls, v: float) -> float:
         if v <= 0:
             raise ValueError("amount must be positive")
-        return round(v, 2)
+        # Round via Decimal(str(v)) so a float like 42.505 (stored slightly high)
+        # rounds to 42.50, not 42.51 as plain round() would; wrap back to float so
+        # the value stays JSON/gspread-serializable.
+        return float(Decimal(str(v)).quantize(Decimal("0.01")))
 
     @field_validator("description")
     @classmethod
