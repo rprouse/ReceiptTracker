@@ -23,12 +23,12 @@ def _sidecar_path(pending_root: Path, id: str) -> Path:
 def write_sidecar(pending_root: Path, id: str, meta: dict) -> None:
     root = Path(pending_root)
     root.mkdir(parents=True, exist_ok=True)
-    _sidecar_path(root, id).write_text(json.dumps(meta, ensure_ascii=False, indent=2))
+    _sidecar_path(root, id).write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def read_sidecar(pending_root: Path, id: str) -> dict | None:
     p = _sidecar_path(pending_root, id)
-    return json.loads(p.read_text()) if p.exists() else None
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
 
 
 def delete_sidecar(pending_root: Path, id: str) -> None:

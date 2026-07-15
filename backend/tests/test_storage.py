@@ -35,6 +35,11 @@ def test_delete_missing_sidecar_is_noop(tmp_path: Path):
     delete_sidecar(tmp_path, "nope")  # must not raise
 
 
+def test_sidecar_preserves_non_ascii(tmp_path: Path):
+    write_sidecar(tmp_path, "u1", {"description": "café münü 日本語 €"})
+    assert read_sidecar(tmp_path, "u1")["description"] == "café münü 日本語 €"
+
+
 def test_finalize_moves_photo(tmp_path: Path):
     pending = tmp_path / "pending"
     photos = tmp_path / "photos"
