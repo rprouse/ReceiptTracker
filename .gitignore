@@ -12,3 +12,5 @@ dist/
 service-account*.json
 credentials*.json
 /data/
+# local docker-compose override (dev machine paths)
+docker-compose.override.yml

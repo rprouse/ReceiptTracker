@@ -5,7 +5,7 @@ def test_categories_has_thirteen_items():
 
 def test_categories_exact_first_and_last():
     assert CATEGORIES[0] == "Advertising"
-    assert CATEGORIES[-1] == "Capital expense (CCA)"
+    assert CATEGORIES[-1] == "Capital expense"
 
-def test_categories_contains_repairs():
-    assert "Repairs and maintenance" in CATEGORIES
+def test_categories_contains_maintenance():
+    assert "Maintenance" in CATEGORIES

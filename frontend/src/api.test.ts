@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { getConfig, postCapture } from "./api";
+import { getConfig, postCapture, postSubmit } from "./api";
 
 beforeEach(() => vi.restoreAllMocks());
 
@@ -28,5 +28,21 @@ describe("api", () => {
   it("postCapture throws on non-ok", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("no", { status: 400 })));
     await expect(postCapture(new File(["x"], "r.jpg"), "ghost")).rejects.toThrow();
+  });
+
+  it("postSubmit posts JSON and returns result", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      new Response(JSON.stringify({ ok: true, filename: "f.jpg" }), { status: 200 })));
+    const r = await postSubmit({ id: "x", property: "p", date: "2025-12-14",
+      amount: 1, category: "Travel", description: "d" });
+    expect(r.filename).toBe("f.jpg");
+  });
+
+  it("postSubmit throws on 502 with server error message", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      new Response(JSON.stringify({ ok: false, filename: "f.jpg", error: "Sheets down" }),
+        { status: 502 })));
+    await expect(postSubmit({ id: "x", property: "p", date: "2025-12-14",
+      amount: 1, category: "Travel", description: "d" })).rejects.toThrow("Sheets down");
   });
 });
