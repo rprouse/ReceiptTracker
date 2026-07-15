@@ -240,27 +240,28 @@ Lemonade server** only; a cloud endpoint uses the same code path and can be
 switched to later via env vars (YAGNI — not exercised now).
 
 ```
-VLM_ENABLED   = true|false                 # false -> form always comes up empty
-VLM_ENDPOINT  = http://lan:13305/v1        # Lemonade's OpenAI-compatible port (see note)
-VLM_MODEL     = Qwen3-VL-Instruct-4B       # a Qwen3-VL *vision* GGUF
-VLM_API_KEY   = <optional>                 # blank for open Lemonade; set if secured
-VLM_TIMEOUT   = 30                         # seconds; exceeding it -> empty form
+VLM_ENABLED   = true|false                    # false -> form always comes up empty
+VLM_ENDPOINT  = http://localhost:11434/v1     # Lemonade's OpenAI-compatible /v1 path (see note)
+VLM_MODEL     = Qwen3-VL-4B-Instruct-GGUF     # a Qwen3-VL *vision* GGUF
+VLM_API_KEY   = <optional>                    # blank for open Lemonade; set if secured
+VLM_TIMEOUT   = 30                            # seconds; exceeding it -> empty form
 ```
 
-**Endpoint — use Lemonade's OpenAI-compatible API, not its Ollama port.** Lemonade
-can also expose an Ollama-compatible API on port `11434`, but vision requests on
-that port are known to fail (incomplete-response / `TransferEncodingError`); the
-OpenAI-compatible port works. `VLM_ENDPOINT` therefore points at the OpenAI port's
-`/v1` base (default `13305` on current Lemonade; older builds used `8000`). The
-request shape is the standard `POST /v1/chat/completions` with a `messages[].content`
+**Endpoint — use Lemonade's OpenAI-compatible `/v1` routes, not its Ollama-native
+routes.** Lemonade serves both API surfaces on whatever port it binds to; the dev
+box runs it on `11434`. Vision requests on the *Ollama-native* routes (`/api/chat`)
+are known to fail (incomplete-response / `TransferEncodingError`), so we use the
+OpenAI-compatible path: `POST /v1/chat/completions` with a `messages[].content`
 array mixing a text prompt and an `image_url` base64 data URL — no server-specific
-features required.
+features required. `VLM_ENDPOINT` is therefore the `/v1` base. If `/v1` returns
+404 or fails on `11434`, point it at Lemonade's dedicated OpenAI port instead
+(`13305` on current builds, `8000` on older ones).
 
 **Model — a Qwen3-VL *vision* model, not an OCR model.** Extraction is one call
 that returns semantic JSON (total, a category from the fixed list, a description),
 so it needs instruction-following vision, not raw text transcription. Ladder,
-each rung a one-line `VLM_MODEL` change: **`Qwen3-VL-Instruct-4B`** (default —
-smallest/fastest, lowest latency for the blocking flow) → **`Qwen3-VL-Instruct-8B`**
+each rung a one-line `VLM_MODEL` change: **`Qwen3-VL-4B-Instruct-GGUF`** (default —
+smallest/fastest, lowest latency for the blocking flow) → **`Qwen3-VL-8B-Instruct-GGUF`**
 (if the 4B misreads totals/dates or picks bad categories) → **`Qwen3-VL-30B-A3B-Thinking`**
 (last resort only; the Thinking reasoning trace adds latency and can pollute the
 first-`{`-to-last-`}` JSON extraction, so it would need prompt/`<think>`-stripping
@@ -316,8 +317,8 @@ late-arriving fields without clobbering anything already typed. See Open items.
 - `GOOGLE_APPLICATION_CREDENTIALS` — path to the mounted service-account JSON key
   (never baked into the image or committed).
 - `VLM_ENABLED`, `VLM_ENDPOINT`, `VLM_MODEL`, `VLM_API_KEY`, `VLM_TIMEOUT` — as
-  above (`VLM_ENDPOINT` = Lemonade's OpenAI-compatible `/v1` port, not `11434`;
-  `VLM_TIMEOUT` defaults to `30`).
+  above (`VLM_ENDPOINT` = Lemonade's OpenAI-compatible `/v1` base, e.g.
+  `http://localhost:11434/v1`; `VLM_TIMEOUT` defaults to `30`).
 
 Deliverables include a `docker-compose.yml` (adaptable to an Unraid template)
 with all mounts and env vars, and a README covering: Google Cloud service-account
