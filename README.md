@@ -27,6 +27,43 @@ Copy `.env.example` to `.env`, fill it in, and adjust the volume paths in
 `docker-compose.yml`, then `docker compose up -d --build`. `PHOTO_ROOT` and
 `PENDING_ROOT` **must** be on the same persistent volume.
 
+### Local testing with Docker Compose (Windows / Docker Desktop)
+
+`docker-compose.yml` uses Unraid host paths (`/mnt/user/appdata/receipts/...`)
+that don't exist on a dev box. Rather than editing that file, add a
+`docker-compose.override.yml` next to it — Compose merges it automatically. It is
+gitignored (it holds machine-local paths, and a committed override would clobber
+the deploy paths). Only the **host** side of each volume changes; the container
+paths stay the same, so `.env` needs no edits.
+
+```yaml
+# docker-compose.override.yml  (local only; gitignored)
+services:
+  receipt-tracker:
+    volumes:
+      - ./data/photos:/data/photos
+      - ./data/pending:/data/pending
+      - ./secrets/service-account.json:/secrets/service-account.json:ro
+```
+
+Then:
+
+1. Put your key at `secrets/service-account.json` **before** starting. Docker
+   Desktop needs a single-file bind target to exist first — if it's missing,
+   Docker creates an empty *directory* there and credential loading fails.
+   (`service-account*.json` is gitignored.)
+2. Make sure the Google Sheets API is enabled and both spreadsheets are shared
+   (Editor) with the service-account email (see *Google Cloud setup* below).
+   The committed `.env` already carries the real `PROPERTIES` spreadsheet IDs.
+3. `docker compose build && docker compose up -d`, then open
+   <http://localhost:8000>.
+4. Follow logs with `docker compose logs -f receipt-tracker`.
+
+Photos land locally under `./data/photos` and `./data/pending` (both gitignored).
+`docker compose` reads the repo-root `.env` and injects it as environment
+variables, so there is no need to copy `.env` into `backend/` — that only matters
+for running `uvicorn` locally without Docker.
+
 ## Environment variables
 
 See `.env.example`. `PROPERTIES` is a JSON array of `{key, name, spreadsheet_id}`.
