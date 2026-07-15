@@ -56,12 +56,17 @@ async def submit(
             content=SubmitResponse(ok=False, filename=filename, error=str(e)).model_dump(),
         )
 
-    # 3) Finalize: move the photo home and clear the sidecar. The row is already
-    #    safe, so a move failure here is logged, not fatal (photo stays in pending).
+    # 3) The row is now durably written, so the sidecar (which means "row not yet
+    #    written") is stale — delete it FIRST so a future replay task can never
+    #    re-append this receipt. Then move the photo. Both steps are non-fatal;
+    #    the row is already safe.
     try:
-        await run_in_threadpool(finalize, settings.pending_root, settings.photo_root, req.id, rel)
         await run_in_threadpool(delete_sidecar, settings.pending_root, req.id)
     except Exception:
-        log.exception("Row written but finalize failed for id=%s; photo remains in pending", req.id)
+        log.exception("Row written but sidecar delete failed for id=%s", req.id)
+    try:
+        await run_in_threadpool(finalize, settings.pending_root, settings.photo_root, req.id, rel)
+    except Exception:
+        log.exception("Row written but photo move failed for id=%s; photo left orphaned in pending", req.id)
 
     return SubmitResponse(ok=True, filename=filename)

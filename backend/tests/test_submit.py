@@ -60,9 +60,27 @@ def test_submit_failure_keeps_outbox(monkeypatch, tmp_path):
     id = _capture(client)
     r = client.post("/api/submit", json=_payload(id))
     assert r.status_code == 502
-    assert r.json()["ok"] is False
+    body = r.json()
+    assert body["ok"] is False
+    assert body["filename"] == "2025-12-14-gas-bill.jpg"
+    assert body["error"]
     assert (root / "pending" / f"{id}.jpg").exists()
     assert (root / "pending" / f"{id}.json").exists()
+
+
+def test_submit_finalize_failure_is_non_fatal_and_clears_sidecar(monkeypatch, tmp_path):
+    appender = FakeAppender()
+    client, root = _setup(monkeypatch, tmp_path, appender)
+    id = _capture(client)
+    def boom(*a, **k):
+        raise OSError("disk gone")
+    monkeypatch.setattr("app.api.submit.finalize", boom)
+    r = client.post("/api/submit", json=_payload(id))
+    assert r.status_code == 200
+    assert r.json()["ok"] is True
+    assert appender.calls                                   # row was written
+    assert (root / "pending" / f"{id}.jpg").exists()        # move failed -> orphan photo remains
+    assert not (root / "pending" / f"{id}.json").exists()   # sidecar deleted before the move
 
 
 def test_submit_unknown_id_is_404(monkeypatch, tmp_path):
