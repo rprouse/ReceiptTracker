@@ -564,6 +564,7 @@ Expected: FAIL — `ImportError: cannot import name 'SubmitRequest'`.
 
 The file already starts with `import datetime` and `from pydantic import BaseModel`. Add the validator import and the models:
 ```python
+import re
 from decimal import Decimal
 from pydantic import field_validator
 from app.categories import CATEGORIES
@@ -576,6 +577,15 @@ class SubmitRequest(BaseModel):
     amount: float
     category: str
     description: str
+
+    @field_validator("id")
+    @classmethod
+    def _valid_id(cls, v: str) -> str:
+        # ids are server-generated as secrets.token_hex(8) (16 lowercase hex).
+        # Validate the shape so a client-supplied id can't traverse the outbox path.
+        if not re.fullmatch(r"[0-9a-f]{16}", v):
+            raise ValueError("invalid id")
+        return v
 
     @field_validator("amount")
     @classmethod
@@ -800,7 +810,7 @@ async def submit(
     row = [req.date.isoformat(), req.amount, req.category, req.description, filename, entered_at]
 
     # 1) Persist metadata to the outbox — the receipt is now fully captured on disk.
-    write_sidecar(settings.pending_root, req.id, {
+    await run_in_threadpool(write_sidecar, settings.pending_root, req.id, {
         "property": req.property, "date": req.date.isoformat(), "amount": req.amount,
         "category": req.category, "description": req.description,
         "filename": filename, "entered_at": entered_at,
@@ -820,7 +830,7 @@ async def submit(
     #    safe, so a move failure here is logged, not fatal (photo stays in pending).
     try:
         await run_in_threadpool(finalize, settings.pending_root, settings.photo_root, req.id, rel)
-        delete_sidecar(settings.pending_root, req.id)
+        await run_in_threadpool(delete_sidecar, settings.pending_root, req.id)
     except Exception:
         log.exception("Row written but finalize failed for id=%s; photo remains in pending", req.id)
 
