@@ -266,7 +266,12 @@ smallest/fastest, lowest latency for the blocking flow) → **`Qwen3-VL-8B-Instr
 (last resort only; the Thinking reasoning trace adds latency and can pollute the
 first-`{`-to-last-`}` JSON extraction, so it would need prompt/`<think>`-stripping
 handling). Qwen-VL models in Lemonade may need `--llamacpp-args "--image-min-tokens 1024"`
-for reliable text reading. The already-processed ~2000px pending JPEG is sent as-is
+for reliable text reading. **Context size:** the model's default (4096) is too
+small — a ~2000px receipt is ~2,000–5,000 visual tokens on its own, so 4096
+truncates the image. Set the Lemonade context to **16K** (16384) for the 4B/8B
+models; **32K** only if moving to the 30B model or raising `--image-min-tokens`.
+Larger is wasted KV-cache memory for this single-image, single-turn task. The
+already-processed ~2000px pending JPEG is sent as-is
 (resolution helps read small print; latency is bounded by the timeout, not by
 further shrinking).
 
