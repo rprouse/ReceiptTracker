@@ -4,11 +4,13 @@ import { getConfig, postCapture, postSubmit } from "./api";
 import { clear, el } from "./ui";
 import type { AppConfig, ReceiptFields } from "./types";
 import { validateForm, todayInEdmonton } from "./form";
+import { setupTheme } from "./theme";
 
 const root = document.getElementById("app")!;
 let config: AppConfig;
 
 async function boot(): Promise<void> {
+  setupTheme(document.getElementById("theme-toggle") as HTMLButtonElement);
   config = await getConfig();
   renderPickProperty();
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
