@@ -32,6 +32,15 @@ property's summary table aggregates by category label (e.g. `SUMIF`), these
 labels must match what the summary references — the user maintains the sheets
 and has chosen these deliberately.
 
+**Data validation on the Category column (hard requirement).** The `Category`
+column has a data-validation dropdown. Data validation is a UI-entry constraint
+only — the Sheets API writes values regardless, and even a "Reject input" rule
+does not block a programmatic write. So the write mechanics are unaffected.
+However, the 13 labels above **must exactly match the dropdown's allowed values,
+character-for-character**; otherwise the written cell shows a validation-warning
+flag and any summary formula keyed on those values misses the row. The dropdown
+lists in every property sheet must be kept in sync with this list.
+
 ## Sheet layout (assumptions the code relies on)
 
 Per property spreadsheet:
@@ -79,9 +88,14 @@ A blank new tab would lack the summary table, so instead:
 1. Find the **latest existing year tab** (the highest numeric title) and
    **duplicate** it. The copy carries over the header row *and* the summary-table
    formulas.
-2. **Clear the data region** `A2:F<lastRow>` on the copy, leaving row 1 (header)
-   and the summary table intact.
+2. **Clear the data region** `A2:F<lastRow>` on the copy, clearing **values
+   only** (not formatting or data validation), leaving row 1 (header), the
+   summary table, and the Category-column dropdown intact.
 3. **Rename** the copy to the new 4-digit year.
+
+Duplicating a tab copies its data-validation rules, so a newly created year tab
+keeps the Category dropdown automatically; a values-only clear preserves that
+dropdown on the emptied cells.
 
 **Assumption to verify against the real sheets:** the summary-table formulas use
 references that remain valid in a duplicated tab (they reference their own tab's
