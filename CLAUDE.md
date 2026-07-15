@@ -13,7 +13,7 @@ The project is built in three sign-off-gated stages. The design and the task-by-
 - Spec: `docs/superpowers/specs/2026-07-13-receipt-tracker-design.md`
 - Plan: `docs/superpowers/plans/2026-07-13-receipt-tracker.md`
 
-Status: **Stage 1 (capture & store) is implemented.** Stage 2 (metadata form + `/api/submit` + Google Sheets + durable outbox) and Stage 3 (VLM extraction) are planned but not built. Do not start a later stage until the previous one is signed off. `naming.py`, `sheets.py`, `extraction.py`, `api/submit.py`, and the sidecar/finalize parts of `storage.py` referenced below arrive in Stages 2–3.
+Status: **All three stages are implemented** — Stage 1 (capture & store), Stage 2 (metadata form + `/api/submit` + Google Sheets + durable outbox), and Stage 3 (VLM extraction). The staged, sign-off-gated delivery is complete; keep that same discipline (spec → plan → gated review) for future stage-like changes.
 
 ## Commands
 
@@ -46,22 +46,23 @@ There is no linter configured; the strict-TypeScript `npm run build` and pytest 
 
 ## Architecture
 
-One FastAPI container serves the built Vite frontend as static files (no CORS) and exposes `/api`. The backend is decomposed by responsibility, not layer — each `backend/app/*.py` module is one focused unit (`config`, `categories`, `images`, `storage`, `models`, `deps`, plus thin route files under `api/`).
+One FastAPI container serves the built Vite frontend as static files (no CORS) and exposes `/api`. The backend is decomposed by responsibility, not layer — each `backend/app/*.py` module is one focused unit (`config`, `categories`, `images`, `naming`, `storage`, `sheets`, `extraction`, `models`, `deps`, plus thin route files under `api/`).
 
 **A receipt is two requests, not one** (see the spec's "Per-receipt flow"):
-1. `POST /api/capture` (multipart: `photo` + `property`) — EXIF-orient, downscale (~2000px longest edge, JPEG q85), strip metadata, save to `PENDING_ROOT/{id}.jpg`, and (Stage 3) return VLM-extracted `fields`. Returns `{id, fields}`; `fields` is all-null until Stage 3. The photo is saved **before** any VLM call so it is never lost.
-2. `POST /api/submit` (Stage 2) — write a `{id}.json` metadata sidecar, append the Sheet row, then on success move the photo to `PHOTO_ROOT/{property}/{YYYY-MM}/{date}-{slug}.jpg` and delete the sidecar.
+1. `POST /api/capture` (multipart: `photo` + `property`) — EXIF-orient, downscale (~2000px longest edge, JPEG q85), strip metadata, save to `PENDING_ROOT/{id}.jpg`, then (when the VLM is enabled) call it and return extracted `fields`. Returns `{id, fields}`; `fields` is empty when the VLM is disabled, times out, or errors — extraction never blocks or is required. The photo is saved **before** any VLM call so it is never lost.
+2. `POST /api/submit` — write a `{id}.json` metadata sidecar, append the Sheet row, then on success move the photo to `PHOTO_ROOT/{property}/{YYYY-MM}/{date}-{slug}.jpg` and delete the sidecar.
 
 **Durable outbox — the load-bearing design decision.** `PENDING_ROOT` is a durable outbox that MUST be on the same persistent volume as `PHOTO_ROOT`. On a Sheets outage the `.jpg`+`.json` pair stays there so nothing is lost; recovery is retry-now plus a future replay task. Photos are never auto-deleted. This is why `/api/submit` appends to Sheets *before* moving the photo out of pending (spec "Durability & outbox").
 
-**Google Sheets** (Stage 2): one spreadsheet per property, one tab per calendar year chosen by the **receipt date** (so a December receipt entered in January lands on the prior-year tab); a missing tab is created with a header row. Columns are exactly `Date | Amount | Category | Description | Photo filename | Entered at`. Property is implicit per-spreadsheet — there is no property column.
+**Google Sheets:** one spreadsheet per property, one tab per calendar year chosen by the **receipt date** (so a December receipt entered in January lands on the prior-year tab); a missing tab is created with a header row. Columns are exactly `Date | Amount | Category | Description | Photo filename | Entered at`. Property is implicit per-spreadsheet — there is no property column.
 
 **Config is env-driven.** `PROPERTIES` is a JSON array of `{key, name, spreadsheet_id}` parsed by pydantic-settings — never hardcode the property count. See `.env.example` and the README for the full env reference. `GET /api/config` returns properties (key+name only, never `spreadsheet_id`) and the fixed 13-item category list.
 
 ## Conventions and non-obvious gotchas
 
-- **Python 3.14 + Pydantic:** a model field literally named `date` with `from datetime import date` crashes on import under this machine's Python 3.14 (annotation shadowing). Use `import datetime` and annotate as `datetime.date` (field name/JSON key stay `date`). Already applied in `models.py`; apply the same to `SubmitRequest.date` in Stage 2.
-- **tzdata in Docker (Stage 2):** the runtime image is `python:3.12-slim`, which ships no OS tzdata. Before code uses `zoneinfo.ZoneInfo(settings.tz)` (the `Entered at` timestamp / `now_iso`), add `tzdata` to `backend/pyproject.toml` dependencies or it raises `ZoneInfoNotFoundError` in the container (works on the dev box regardless).
+- **Python 3.14 + Pydantic:** a model field literally named `date` with `from datetime import date` crashes on import under this machine's Python 3.14 (annotation shadowing). Use `import datetime` and annotate as `datetime.date` (field name/JSON key stay `date`). Applied in `models.py` for both `ReceiptFields.date` and `SubmitRequest.date`.
+- **tzdata in Docker:** the runtime image `python:3.12-slim` ships no OS tzdata, so `tzdata` is a `backend/pyproject.toml` dependency — keep it. Without it, `zoneinfo.ZoneInfo(settings.tz)` (the `Entered at` timestamp / `now_iso`) raises `ZoneInfoNotFoundError` in the container (the dev box works regardless).
+- **VLM endpoint from Docker:** the container can't reach the host's `localhost`. `VLM_ENDPOINT` must use `host.docker.internal:11434/v1` (Docker Desktop) / a `host-gateway` `extra_hosts` entry (Linux/Unraid) / the host's LAN IP, and Lemonade must bind `0.0.0.0`. `.env.example` ships `localhost` (correct only for running the backend directly, not in a container). Recreate the container after `.env` edits.
 - **Settings via dependency injection:** routes read config through `Depends(get_settings)` (an `lru_cache`'d function), not a module-level `Settings()`. Tests set env vars then call `get_settings.cache_clear()` before importing `app.main`. Preserve this — don't capture settings at import time.
 - **Static mount order:** in `main.py`, `StaticFiles` is mounted at `/` *after* the API routers and guarded by `is_dir()`, so `/api/*` and `/health` still resolve and tests work without a built frontend.
 - **Camera:** `<input type="file" accept="image/*">` with `capture` set via `setAttribute("capture","environment")` (it's a content attribute, not a typed IDL property — do not pass it through the typed `el()` props). This launches the phone's native camera; it is intentionally not `getUserMedia`. Only opens the camera on mobile (desktop falls back to a file picker).
