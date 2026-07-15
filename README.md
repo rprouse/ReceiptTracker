@@ -122,10 +122,10 @@ location / {
 | `GOOGLE_APPLICATION_CREDENTIALS` | yes (Stage 2+) | Path to the mounted service-account JSON. |
 | `PROPERTIES` | yes | JSON array of `{key, name, spreadsheet_id}`. |
 | `VLM_ENABLED` | no (default `false`) | Turn AI extraction on/off (Stage 3). |
-| `VLM_ENDPOINT` | if enabled | OpenAI-compatible base URL. |
-| `VLM_MODEL` | if enabled | Model name. |
+| `VLM_ENDPOINT` | if enabled | Lemonade OpenAI-compatible `/v1` base, e.g. `http://localhost:11434/v1` (not the Ollama `/api` routes). |
+| `VLM_MODEL` | if enabled | Vision GGUF, e.g. `Qwen3-VL-4B-Instruct-GGUF`. |
 | `VLM_API_KEY` | no | Blank for open Lemonade; set for cloud/secured endpoints. |
-| `VLM_TIMEOUT` | no (default `5`) | Seconds before extraction gives up (empty form). |
+| `VLM_TIMEOUT` | no (default `30`) | Seconds before extraction gives up (empty form). |
 
 ## Recovering a failed submit (outbox)
 
@@ -133,3 +133,22 @@ If Google Sheets is unreachable, the photo **and** the entered data stay on disk
 as a `{id}.jpg` + `{id}.json` pair under `PENDING_ROOT`. Nothing is lost. Press
 **Save** again to retry, or re-enter later. (A future task can automate replaying
 the outbox once Sheets is reachable.)
+
+## AI extraction (Lemonade) — Stage 3
+
+Optional. Pre-fills the receipt form from a local [Lemonade](https://lemonade-server.ai)
+vision model over its OpenAI-compatible API. Extraction never blocks submission: on
+timeout or error the form simply comes up empty.
+
+1. Run Lemonade and load a **vision** model, e.g. `Qwen3-VL-4B-Instruct-GGUF`.
+2. Use the **OpenAI-compatible `/v1` routes**, not the Ollama-native `/api` routes
+   (vision requests fail on the latter). Point `VLM_ENDPOINT` at `.../v1`
+   (`http://localhost:11434/v1` on the dev box; if `/v1` 404s there, use Lemonade's
+   dedicated OpenAI port, `13305` on current builds or `8000` on older ones).
+3. **Raise the context size to 16K.** The model default (4096) truncates the image —
+   a ~2000px receipt is ~2–5K visual tokens on its own. Use 32K only for the 30B model.
+4. Qwen-VL may need `--llamacpp-args "--image-min-tokens 1024"` for reliable reading.
+5. If extraction quality is poor, climb the model ladder (each a one-line `VLM_MODEL`
+   change): `Qwen3-VL-4B-Instruct-GGUF` → `Qwen3-VL-8B-Instruct-GGUF` →
+   `Qwen3-VL-30B-A3B-Thinking` (last resort — its reasoning trace adds latency and can
+   pollute JSON extraction).

@@ -54,3 +54,20 @@ def test_capture_rejects_non_image_blob(monkeypatch, tmp_path):
                     files={"photo": ("bad.jpg", bad_blob, "image/jpeg")})
     assert r.status_code == 400
     assert "Unreadable image" in r.json()["detail"]
+
+
+def test_capture_prefills_from_extractor(monkeypatch, tmp_path):
+    from app.models import ReceiptFields
+    class StubExtractor:
+        async def extract(self, image_bytes):
+            return ReceiptFields(amount=9.99, category="Travel", description="Taxi")
+    client, _ = _client(monkeypatch, tmp_path)
+    from app.deps import get_extractor
+    from app.main import app
+    app.dependency_overrides[get_extractor] = lambda: StubExtractor()
+    r = client.post("/api/capture", data={"property": "house-a"},
+                    files={"photo": ("r.jpg", _upload(), "image/jpeg")})
+    app.dependency_overrides.clear()
+    body = r.json()
+    assert body["fields"]["amount"] == 9.99
+    assert body["fields"]["category"] == "Travel"
