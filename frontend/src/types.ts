@@ -7,3 +7,7 @@ export interface ReceiptFields {
 }
 export interface CaptureResponse { id: string; fields: ReceiptFields; }
 export interface AppConfig { properties: Property[]; categories: string[]; }
+export interface SubmitPayload {
+  id: string; property: string; date: string;
+  amount: number; category: string; description: string;
+}
