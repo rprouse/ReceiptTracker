@@ -21,6 +21,36 @@ cd frontend && npm install && npm run dev
 
 Run tests: `cd backend && python -m pytest` and `cd frontend && npm test`.
 
+## Continuous integration & publishing
+
+Three GitHub Actions workflows live in `.github/workflows/`:
+
+- **`tests.yml`** — reusable (`workflow_call`); runs backend `pytest` and the
+  frontend `npm run build` (strict `tsc` typecheck) + `npm test` (vitest).
+- **`ci.yml`** — on every pull request to `main`: runs `tests.yml` and builds
+  the Docker image (without pushing) to catch Dockerfile breakage before merge.
+- **`publish.yml`** — on every push to `main`: re-runs `tests.yml`, then builds
+  and pushes the image to Docker Hub `rprouse/receipt-tracker` (tags `latest`
+  and `sha-<short>`, `linux/amd64`). Builds reuse a buildx GitHub Actions layer
+  cache, so unchanged layers are near-instant.
+
+### One-time setup
+
+The publish workflow needs a Docker Hub access token:
+
+1. At hub.docker.com → **Account Settings → Security → New Access Token**,
+   create a token with **Read/Write** scope.
+2. Add two GitHub Actions repository secrets (Settings → Secrets and variables
+   → Actions), or via the CLI:
+   ```bash
+   gh secret set DOCKERHUB_USERNAME --body "rprouse"
+   gh secret set DOCKERHUB_TOKEN     # paste the access token when prompted
+   ```
+
+The public `rprouse/receipt-tracker` repository is created automatically on the
+first push. To deploy, pull the new image on the host and recreate the
+container (`docker compose pull && docker compose up -d`).
+
 ## Deployment (Docker / Unraid)
 
 Copy `.env.example` to `.env`, fill it in, and adjust the volume paths in
