@@ -1,13 +1,13 @@
 # --- frontend build ---
-FROM node:20-slim AS frontend
+FROM node:22-slim AS frontend
 WORKDIR /fe
-COPY frontend/package.json frontend/package-lock.json* ./
-RUN npm install
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
 COPY frontend/ ./
 RUN npm run build
 
 # --- backend runtime ---
-FROM python:3.12-slim
+FROM python:3.14-slim
 WORKDIR /app
 COPY backend/pyproject.toml ./
 RUN pip install --no-cache-dir .
