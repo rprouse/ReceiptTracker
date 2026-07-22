@@ -1,8 +1,8 @@
 # Receipt Tracker
 
-Personal, capture-only PWA for photographing rental-property receipts. Stores
-each photo on disk and (Stage 2+) appends a row to the property's Google Sheet.
-No accounts, no database, private network only.
+[![ci](https://github.com/rprouse/ReceiptTracker/actions/workflows/ci.yml/badge.svg)](https://github.com/rprouse/ReceiptTracker/actions/workflows/ci.yml) [![publish](https://github.com/rprouse/ReceiptTracker/actions/workflows/publish.yml/badge.svg)](https://github.com/rprouse/ReceiptTracker/actions/workflows/publish.yml)
+
+<img src="img/receipt.png" width=64 align="left" style="padding-right: 8px"> Personal, capture-only PWA for photographing rental-property receipts. Stores each photo on disk and appends a row to the property's Google Sheet. No accounts, no database, private network only.
 
 ## Local development
 
@@ -149,9 +149,9 @@ location / {
 | `PHOTO_ROOT` | yes | Final photo store (persistent bind mount). |
 | `PENDING_ROOT` | yes | Durable outbox; **same volume** as `PHOTO_ROOT`. |
 | `TZ` | no (default `America/Edmonton`) | Timezone for "today" and `Entered at`. |
-| `GOOGLE_APPLICATION_CREDENTIALS` | yes (Stage 2+) | Path to the mounted service-account JSON. |
+| `GOOGLE_APPLICATION_CREDENTIALS` | yes | Path to the mounted service-account JSON. |
 | `PROPERTIES` | yes | JSON array of `{key, name, spreadsheet_id}`. |
-| `VLM_ENABLED` | no (default `false`) | Turn AI extraction on/off (Stage 3). |
+| `VLM_ENABLED` | no (default `false`) | Turn AI extraction on/off. |
 | `VLM_ENDPOINT` | if enabled | Lemonade OpenAI-compatible `/v1` base, e.g. `http://localhost:11434/v1` (not the Ollama `/api` routes). |
 | `VLM_MODEL` | if enabled | Vision GGUF, e.g. `Qwen3-VL-4B-Instruct-GGUF`. |
 | `VLM_API_KEY` | no | Blank for open Lemonade; set for cloud/secured endpoints. |
@@ -164,7 +164,7 @@ as a `{id}.jpg` + `{id}.json` pair under `PENDING_ROOT`. Nothing is lost. Press
 **Save** again to retry, or re-enter later. (A future task can automate replaying
 the outbox once Sheets is reachable.)
 
-## AI extraction (Lemonade) — Stage 3
+## AI extraction (Lemonade)
 
 Optional. Pre-fills the receipt form from a local [Lemonade](https://lemonade-server.ai)
 vision model over its OpenAI-compatible API. Extraction never blocks submission: on
